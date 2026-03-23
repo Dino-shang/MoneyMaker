@@ -1,0 +1,209 @@
+# =============================================================================
+# MoneyMaker / MoneyPrinterTurbo — 示例配置 | Sample configuration
+# 复制本文件为 config.toml 后按需填写 | Copy to config.toml and fill in as needed
+# 以 # 开头的行为注释，不会生效 | Lines starting with # are comments (inactive)
+# =============================================================================
+
+[app]
+# 视频素材来源：pexels 或 pixabay | Video stock provider: "pexels" or "pixabay"
+video_source = "pexels" # "pexels" or "pixabay"
+
+# 是否在 Web 界面隐藏配置面板 | Hide the configuration panel in the Web UI
+hide_config = false
+
+# --- Pexels ---
+# 在 https://www.pexels.com/api/ 注册获取 API Key | Register to get API keys
+# 可配置多个 Key 以减轻限流 | Multiple keys help avoid rate limits
+# 格式：字符串数组，每个 Key 用英文双引号 | Format: array of quoted strings, comma-separated
+# 例如 | Example: pexels_api_keys = ["key1","key2"]
+pexels_api_keys = []
+
+# --- Pixabay ---
+# 在 https://pixabay.com/api/docs/ 注册获取 API Key | Register for Pixabay API keys
+# 可配置多个 Key 以减轻限流 | Multiple keys help avoid rate limits
+# 格式同上 | Same array format as above
+pixabay_api_keys = []
+
+# --- 大语言模型 LLM ---
+# 选择文案生成使用的服务商（须配置对应区块的 Key/URL）| LLM vendor for script generation (configure matching section below)
+# 可选 | Supported values:
+#   openai      — OpenAI
+#   moonshot    — 月之暗面 Moonshot
+#   azure       — Azure OpenAI
+#   qwen        — 通义千问 Tongyi Qianwen
+#   deepseek    — DeepSeek
+#   gemini      — Google Gemini
+#   ollama      — 本地 Ollama
+#   g4f         — gpt4free
+#   oneapi      — One-API 聚合 | One-API gateway
+#   cloudflare  — Cloudflare Workers AI 等 | etc.
+#   ernie       — 文心一言 Baidu ERNIE
+#   modelscope  — 魔搭 ModelScope
+llm_provider = "openai"
+
+########## Pollinations AI
+# 说明见 https://pollinations.ai/ | See site for details
+# API Key 可选，留空使用公共访问 | API key optional; empty = public access
+pollinations_api_key = ""
+# Pollinations API 基础地址 | Base URL for Pollinations API
+pollinations_base_url = "https://pollinations.ai/api/v1"
+# 文本生成默认模型 | Default model for text generation
+pollinations_model_name = "openai-fast"
+
+########## Ollama（本地大模型 | Local LLM）
+# 自定义 Ollama 服务地址，一般留空即可 | Custom base URL; leave empty for default
+ollama_base_url = ""
+# 模型名，见 https://ollama.com/library | Model name; list at ollama.com/library
+ollama_model_name = ""
+
+########## OpenAI
+# 密钥：https://platform.openai.com/api-keys | API keys on OpenAI platform
+openai_api_key = ""
+# 自定义代理或兼容接口 Base URL，不需要则留空 | Custom proxy/base URL; empty if unused
+openai_base_url = ""
+# 模型名，见账户限额页 | Model name; see account limits on OpenAI
+openai_model_name = "gpt-4o-mini"
+
+########## Moonshot（月之暗面）
+# 密钥：https://platform.moonshot.cn/console/api-keys | API keys on Moonshot console
+moonshot_api_key = ""
+moonshot_base_url = "https://api.moonshot.cn/v1"
+moonshot_model_name = "moonshot-v1-8k"
+
+########## OneAPI
+# 自建聚合网关：https://github.com/songquanpeng/one-api | Self-hosted gateway
+oneapi_api_key = ""
+oneapi_base_url = ""
+oneapi_model_name = ""
+
+########## G4F（gpt4free）
+# 详情：https://github.com/xtekky/gpt4free | Project readme
+# 模型列表：https://github.com/xtekky/gpt4free/blob/main/g4f/models.py | Model list
+g4f_model_name = "gpt-3.5-turbo"
+
+########## Azure OpenAI
+# 文档：https://learn.microsoft.com/azure/ai-services/openai/ | Microsoft docs (ZH/EN)
+azure_api_key = ""
+azure_base_url = ""
+# 须与 Azure 门户中的「部署名称」一致 | Must match your deployment name in Azure
+azure_model_name = "gpt-35-turbo"
+azure_api_version = "2024-02-15-preview"
+
+########## Gemini
+gemini_api_key = ""
+gemini_model_name = "gemini-1.0-pro"
+
+########## Qwen（通义千问 / DashScope）
+# 密钥：https://dashscope.console.aliyun.com/apiKey | API key on Aliyun DashScope
+# 产品介绍：https://tongyi.aliyun.com/qianwen/ | Product page
+qwen_api_key = ""
+qwen_model_name = "qwen-max"
+
+########## 百炼千问 TTS（DashScope，与上方 qwen_api_key 共用同一密钥）
+# 文档：https://help.aliyun.com/zh/model-studio/qwen-tts
+bailian_tts_model = "qwen3-tts-flash"
+bailian_tts_language_type = "Chinese"
+# 留空 = 北京地域 https://dashscope.aliyuncs.com/api/v1；新加坡请填 https://dashscope-intl.aliyuncs.com/api/v1
+bailian_api_base_url = ""
+
+########## DeepSeek
+# 密钥：https://platform.deepseek.com/api_keys | API keys on DeepSeek
+deepseek_api_key = ""
+deepseek_base_url = "https://api.deepseek.com"
+deepseek_model_name = "deepseek-chat"
+
+########## ModelScope（魔搭）
+# 说明：https://modelscope.cn/docs/model-service/API-Inference/intro | API intro
+# 使用前需绑定阿里云账号 | Bind Alibaba Cloud account as required
+modelscope_api_key = ""
+modelscope_base_url = "https://api-inference.modelscope.cn/v1/"
+modelscope_model_name = "Qwen/Qwen3-32B"
+
+# 字幕生成方式 | Subtitle engine: "edge"（快 | fast）或 "whisper"（质量更好 | better quality）
+# 留空则不生成字幕 | Empty string = no subtitles
+subtitle_provider = "edge"
+
+#
+# ImageMagick（图片处理，MoviePy 等会用到 | Used by MoviePy etc.）
+# 多数系统可自动检测；Windows 常需手动填写 magick.exe 路径 | Windows often needs full path to magick.exe
+# 下载：https://imagemagick.org/ — 建议选 static 安装包 | Prefer static Windows build
+# 示例 | Example:
+# imagemagick_path = "C:\\Program Files (x86)\\ImageMagick-7.1.1-Q16\\magick.exe"
+
+#
+# FFmpeg（音视频处理 | Audio/video processing）
+# 一般会自动下载并检测 | Usually auto-downloaded and detected
+# 若报错 “No ffmpeg exe could be found”，请本机安装并设置路径 | If missing, install and set path
+# 下载示例 | Example builds: https://www.gyan.dev/ffmpeg/builds/
+# ffmpeg_path = "C:\\Users\\harry\\Downloads\\ffmpeg.exe"
+#########################################################################################
+
+# 生成完成后，对外暴露的视频下载基础 URL（留空则用本机监听地址）| Base URL for video download links; empty = use current server host:port
+# 例 | Example: http://127.0.0.1:8080/tasks/<task-id>/final-1.mp4
+# 若经 Nginx 域名反代，可填 https://yourdomain.com | Behind reverse proxy, set your public HTTPS origin
+# endpoint = "https://xxxx.com"
+endpoint = ""
+
+# 视频素材缓存目录 | Where to cache downloaded stock footage
+# "" = 默认项目下 ./storage/cache_videos | Default: ./storage/cache_videos
+# 绝对路径 = 指定目录 | Absolute path = custom folder
+# "task" = 仅当前任务目录（无法跨任务复用已下载素材）| Per-task only (no shared cache)
+material_directory = ""
+
+# 是否使用 Redis 做任务状态（多实例/持久化时常用）| Use Redis for task state (multi-worker / persistence)
+enable_redis = false
+redis_host = "localhost"
+redis_port = 6379
+redis_db = 0
+redis_password = ""
+
+# 文生视频（任务）最大并发数 | Max concurrent video-generation tasks
+max_concurrent_tasks = 5
+
+
+[whisper]
+# 仅当 subtitle_provider = "whisper" 时生效 | Only used when subtitle_provider is "whisper"
+
+# GPU FP16 示例 | GPU FP16 example:
+# model = WhisperModel(model_size, device="cuda", compute_type="float16")
+# GPU INT8 示例 | GPU INT8 example:
+# model = WhisperModel(model_size, device="cuda", compute_type="int8_float16")
+# CPU INT8 示例 | CPU INT8 example:
+# model = WhisperModel(model_size, device="cpu", compute_type="int8")
+
+# 推荐 large-v3；需从 HuggingFace 等获取模型文件 | Recommended size; download model files as per project docs
+model_size = "large-v3"
+# 本地 CTranslate2 模型目录（含 model.bin）。非空时优先于此路径加载，不再使用下方 model_size 的 HF 名或项目 models/ 目录。
+# Local CTranslate2 folder (must contain model.bin). If set, loads from here first.
+# 例 Windows | Example: model_path = "C:/public/whisper-medium"
+model_path = ""
+# 使用 GPU 时改为 cuda | Use "cuda" for GPU
+device = "CPU"
+compute_type = "int8"
+
+
+[proxy]
+# 访问 Pexels 等外网 API 时的 HTTP(S) 代理 | HTTP(S) proxy for Pexels etc.
+# 格式 | Format: "http://<user>:<pass>@<host>:<port>"
+# 文档 | Doc: https://requests.readthedocs.io/en/latest/user/advanced/#proxies
+
+# http = "http://10.10.1.10:3128"
+# https = "http://10.10.1.10:1080"
+
+[azure]
+# Azure 语音合成（认知服务语音）| Azure Cognitive Services Speech
+# 密钥与区域：https://portal.azure.com → 语音服务 | Key & region in Azure Portal → Speech
+speech_key = ""
+speech_region = ""
+
+[siliconflow]
+# SiliconFlow 平台 API Key | API key at https://siliconflow.cn
+api_key = ""
+
+[ui]
+# 界面相关 | Web UI options
+# 是否隐藏日志区域 | Whether to hide the log panel in the UI
+hide_log = false
+# 默认 TTS：bailian-qwen-tts | azure-tts-v1 | azure-tts-v2 | siliconflow | gemini-tts
+tts_server = "bailian-qwen-tts"
+voice_name = "bailian:Cherry-Female"

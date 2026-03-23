@@ -1,0 +1,5 @@
+# Optional: WhisperX subtitles (subtitle_provider = "whisperx" in config.toml)
+# Default stack uses CPU; for NVIDIA GPU install PyTorch with CUDA first, then:
+#   pip install -r requirements-whisperx.txt
+-r requirements.txt
+whisperx>=3.1.0

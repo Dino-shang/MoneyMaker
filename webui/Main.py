@@ -26,18 +26,21 @@ from app.services import llm, voice
 from app.services import task as tm
 from app.utils import utils
 
+_menu_items = {
+    "About": "# MoneyMaker\n根据主题或关键词自动生成视频文案、素材、字幕与背景音乐，并合成高清短视频。\n\n"
+    "Provide a topic or keyword to generate script, footage, subtitles, BGM, and export a short HD video.\n\n"
+    "欢迎在你托管本仓库的平台提交 Issue / PR。",
+}
+_issues = (config.app.get("project_issues_url") or "").strip()
+if _issues:
+    _menu_items["Report a bug"] = _issues
+
 st.set_page_config(
-    page_title="MoneyPrinterTurbo",
+    page_title="MoneyMaker",
     page_icon="🤖",
     layout="wide",
     initial_sidebar_state="auto",
-    menu_items={
-        "Report a bug": "https://github.com/harry0703/MoneyPrinterTurbo/issues",
-        "About": "# MoneyPrinterTurbo\nSimply provide a topic or keyword for a video, and it will "
-        "automatically generate the video copy, video materials, video subtitles, "
-        "and video background music before synthesizing a high-definition short "
-        "video.\n\nhttps://github.com/harry0703/MoneyPrinterTurbo",
-    },
+    menu_items=_menu_items,
 )
 
 
@@ -74,7 +77,7 @@ locales = utils.load_locales(i18n_dir)
 title_col, lang_col = st.columns([3, 1])
 
 with title_col:
-    st.title(f"MoneyPrinterTurbo v{config.project_version}")
+    st.title(f"MoneyMaker v{config.project_version}")
 
 with lang_col:
     display_languages = []
@@ -277,8 +280,8 @@ if not config.app.get("hide_config", False):
                             ##### Ollama配置说明
                             - **API Key**: 随便填写，比如 123
                             - **Base Url**: 一般为 http://localhost:11434/v1
-                                - 如果 `MoneyPrinterTurbo` 和 `Ollama` **不在同一台机器上**，需要填写 `Ollama` 机器的IP地址
-                                - 如果 `MoneyPrinterTurbo` 是 `Docker` 部署，建议填写 `http://host.docker.internal:11434/v1`
+                                - 如果 `MoneyMaker` 和 `Ollama` **不在同一台机器上**，需要填写 `Ollama` 机器的IP地址
+                                - 如果 `MoneyMaker` 是 `Docker` 部署，建议填写 `http://host.docker.internal:11434/v1`
                             - **Model Name**: 使用 `ollama list` 查看，比如 `qwen:7b`
                             """
 

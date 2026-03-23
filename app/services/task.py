@@ -124,39 +124,84 @@ def generate_audio(task_id, params, video_script):
 def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
     '''
     Generate subtitle for the video script.
-    If subtitle generation is disabled or no subtitle maker is provided, it will return an empty string.
-    Otherwise, it will generate the subtitle using the specified provider.
-    Returns:
-        - subtitle_path: path to the generated subtitle file
+    If subtitle generation is disabled, returns "".
+    Providers: edge (needs TTS sub_maker), whisperx, whisper. Falls back to audio-based engines when edge fails or sub_maker is missing.
     '''
     logger.info("\n\n## generating subtitle")
-    if not params.subtitle_enabled or sub_maker is None:
+    if not params.subtitle_enabled:
         return ""
 
     subtitle_path = path.join(utils.task_dir(task_id), "subtitle.srt")
-    subtitle_provider = config.app.get("subtitle_provider", "edge").strip().lower()
+    subtitle_provider = config.app.get("subtitle_provider", "edge")
+    if isinstance(subtitle_provider, str):
+        subtitle_provider = subtitle_provider.strip().lower()
+    else:
+        subtitle_provider = "edge"
+    if not subtitle_provider:
+        logger.info("subtitle_provider empty, skip subtitles")
+        return ""
     logger.info(f"\n\n## generating subtitle, provider: {subtitle_provider}")
 
-    subtitle_fallback = False
-    if subtitle_provider == "edge":
-        voice.create_subtitle(
-            text=video_script, sub_maker=sub_maker, subtitle_file=subtitle_path
-        )
-        if not os.path.exists(subtitle_path):
-            subtitle_fallback = True
-            logger.warning("subtitle file not found, fallback to whisper")
+    lang_hint = (params.video_language or "").strip() or None
 
-    if subtitle_provider == "whisper" or subtitle_fallback:
-        subtitle.create(audio_file=audio_file, subtitle_file=subtitle_path)
+    def finalize():
+        subtitle_lines = subtitle.file_to_subtitles(subtitle_path)
+        if not subtitle_lines:
+            logger.warning(f"subtitle file is invalid: {subtitle_path}")
+            return ""
+        return subtitle_path
+
+    def run_whisperx() -> bool:
+        return subtitle.create_whisperx(
+            audio_file=audio_file,
+            subtitle_file=subtitle_path,
+            language_hint=lang_hint,
+        )
+
+    def run_whisper() -> bool:
+        r = subtitle.create(audio_file=audio_file, subtitle_file=subtitle_path)
+        if r == "":
+            return False
+        if not os.path.isfile(subtitle_path):
+            return False
         logger.info("\n\n## correcting subtitle")
         subtitle.correct(subtitle_file=subtitle_path, video_script=video_script)
+        return True
 
-    subtitle_lines = subtitle.file_to_subtitles(subtitle_path)
-    if not subtitle_lines:
-        logger.warning(f"subtitle file is invalid: {subtitle_path}")
+    if subtitle_provider == "whisperx":
+        if run_whisperx():
+            return finalize()
+        logger.warning("whisperx failed, fallback to whisper")
+        if run_whisper():
+            return finalize()
         return ""
 
-    return subtitle_path
+    if subtitle_provider == "whisper":
+        if run_whisper():
+            return finalize()
+        return ""
+
+    # edge (default)
+    if sub_maker is None:
+        logger.warning("edge subtitles require TTS; generating from audio with whisperx/whisper")
+        if subtitle.whisperx_available() and run_whisperx():
+            return finalize()
+        if run_whisper():
+            return finalize()
+        return ""
+
+    voice.create_subtitle(
+        text=video_script, sub_maker=sub_maker, subtitle_file=subtitle_path
+    )
+    if not os.path.exists(subtitle_path):
+        logger.warning("edge subtitle missing, fallback to whisperx/whisper")
+        if subtitle.whisperx_available() and run_whisperx():
+            return finalize()
+        if run_whisper():
+            return finalize()
+        return ""
+
+    return finalize()
 
 
 def get_video_materials(task_id, params, video_terms, audio_duration):

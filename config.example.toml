@@ -1,5 +1,5 @@
 # =============================================================================
-# MoneyMaker / MoneyPrinterTurbo — 示例配置 | Sample configuration
+# MoneyMaker — 示例配置 | Sample configuration
 # 复制本文件为 config.toml 后按需填写 | Copy to config.toml and fill in as needed
 # 以 # 开头的行为注释，不会生效 | Lines starting with # are comments (inactive)
 # =============================================================================
@@ -10,6 +10,9 @@ video_source = "pexels" # "pexels" or "pixabay"
 
 # 是否在 Web 界面隐藏配置面板 | Hide the configuration panel in the Web UI
 hide_config = false
+
+# Web 侧栏「反馈问题」链接，留空则不显示该项 | Streamlit "Report a bug" URL; empty = omit
+# project_issues_url = "https://github.com/YOUR_ORG/MoneyMaker/issues"
 
 # --- Pexels ---
 # 在 https://www.pexels.com/api/ 注册获取 API Key | Register to get API keys
@@ -119,7 +122,10 @@ modelscope_api_key = ""
 modelscope_base_url = "https://api-inference.modelscope.cn/v1/"
 modelscope_model_name = "Qwen/Qwen3-32B"
 
-# 字幕生成方式 | Subtitle engine: "edge"（快 | fast）或 "whisper"（质量更好 | better quality）
+# 字幕生成方式 | Subtitle engine:
+#   edge      — TTS 时间轴（快 | fast）
+#   whisper   — faster-whisper 转写 + 脚本校正
+#   whisperx  — WhisperX 转写 + 强制对齐（推荐 | recommended for lip-sync）
 # 留空则不生成字幕 | Empty string = no subtitles
 subtitle_provider = "edge"
 
@@ -180,6 +186,24 @@ model_path = ""
 # 使用 GPU 时改为 cuda | Use "cuda" for GPU
 device = "CPU"
 compute_type = "int8"
+
+
+[whisperx]
+# 仅当 subtitle_provider = "whisperx" 时生效 | Only when subtitle_provider is "whisperx"
+# 需安装: pip install -r requirements-whisperx.txt | Requires PyTorch + whisperx
+# 默认 CPU；有 NVIDIA GPU 时可设 device = "cuda"、compute_type = "float16"
+model = "base"
+device = "cpu"
+compute_type = "int8"
+batch_size = 8
+# 对齐用语言 ISO 639-1（如 zh、en）。留空则用转写检测语言 | Empty = use detected language
+language = ""
+
+
+[video]
+# combine_videos 末尾用 FFmpeg concat；-c copy 失败时会用以下参数重编码合并
+ffmpeg_preset = "veryfast"
+ffmpeg_crf = 23
 
 
 [proxy]

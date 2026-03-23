@@ -28,6 +28,8 @@ from app.models.schema import (
     VideoParams,
     VideoTransitionMode,
 )
+from app.services import ffmpeg_util
+from app.services import subtitle as subtitle_svc
 from app.services.utils import video_effects
 from app.utils import utils
 
@@ -240,68 +242,56 @@ def combine_videos(
             video_duration += clip.duration
         logger.info(f"video duration: {video_duration:.2f}s, audio duration: {audio_duration:.2f}s, looped {len(processed_clips)-len(base_clips)} clips")
      
-    # merge video clips progressively, avoid loading all videos at once to avoid memory overflow
+    # merge video clips: prefer FFmpeg (one concat or one re-encode), avoid O(n²) MoviePy merges
     logger.info("starting clip merging process")
     if not processed_clips:
         logger.warning("no clips available for merging")
         return combined_video_path
-    
-    # if there is only one clip, use it directly
+
+    clip_files = [clip.file_path for clip in processed_clips]
+
     if len(processed_clips) == 1:
         logger.info("using single clip directly")
         shutil.copy(processed_clips[0].file_path, combined_video_path)
-        delete_files(processed_clips)
+        delete_files([processed_clips[0].file_path])
         logger.info("video combining completed")
         return combined_video_path
-    
-    # create initial video file as base
-    base_clip_path = processed_clips[0].file_path
-    temp_merged_video = f"{output_dir}/temp-merged-video.mp4"
-    temp_merged_next = f"{output_dir}/temp-merged-next.mp4"
-    
-    # copy first clip as initial merged video
-    shutil.copy(base_clip_path, temp_merged_video)
-    
-    # merge remaining video clips one by one
-    for i, clip in enumerate(processed_clips[1:], 1):
-        logger.info(f"merging clip {i}/{len(processed_clips)-1}, duration: {clip.duration:.2f}s")
-        
-        try:
-            # load current base video and next clip to merge
-            base_clip = VideoFileClip(temp_merged_video)
-            next_clip = VideoFileClip(clip.file_path)
-            
-            # merge these two clips
-            merged_clip = concatenate_videoclips([base_clip, next_clip])
 
-            # save merged result to temp file
-            merged_clip.write_videofile(
-                filename=temp_merged_next,
-                threads=threads,
-                logger=None,
-                temp_audiofile_path=output_dir,
-                audio_codec=audio_codec,
-                fps=fps,
+    merged_ok = ffmpeg_util.merge_video_segments(
+        clip_files, combined_video_path, threads=threads
+    )
+    if not merged_ok:
+        logger.warning("ffmpeg merge failed, falling back to MoviePy incremental merge")
+        temp_merged_video = f"{output_dir}/temp-merged-video.mp4"
+        temp_merged_next = f"{output_dir}/temp-merged-next.mp4"
+        shutil.copy(clip_files[0], temp_merged_video)
+        for i, cf in enumerate(clip_files[1:], 1):
+            logger.info(
+                f"merging clip {i}/{len(clip_files) - 1} (MoviePy fallback)"
             )
-            close_clip(base_clip)
-            close_clip(next_clip)
-            close_clip(merged_clip)
-            
-            # replace base file with new merged file
-            delete_files(temp_merged_video)
-            os.rename(temp_merged_next, temp_merged_video)
-            
-        except Exception as e:
-            logger.error(f"failed to merge clip: {str(e)}")
-            continue
-    
-    # after merging, rename final result to target file name
-    os.rename(temp_merged_video, combined_video_path)
-    
-    # clean temp files
-    clip_files = [clip.file_path for clip in processed_clips]
+            try:
+                base_clip = VideoFileClip(temp_merged_video)
+                next_clip = VideoFileClip(cf)
+                merged_clip = concatenate_videoclips([base_clip, next_clip])
+                merged_clip.write_videofile(
+                    filename=temp_merged_next,
+                    threads=threads,
+                    logger=None,
+                    temp_audiofile_path=output_dir,
+                    audio_codec=audio_codec,
+                    fps=fps,
+                )
+                close_clip(base_clip)
+                close_clip(next_clip)
+                close_clip(merged_clip)
+                delete_files(temp_merged_video)
+                os.rename(temp_merged_next, temp_merged_video)
+            except Exception as e:
+                logger.error(f"failed to merge clip: {str(e)}")
+                continue
+        os.rename(temp_merged_video, combined_video_path)
+
     delete_files(clip_files)
-            
     logger.info("video combining completed")
     return combined_video_path
 
@@ -376,7 +366,7 @@ def generate_video(
     logger.info(f"  ③ subtitle: {subtitle_path}")
     logger.info(f"  ④ output: {output_file}")
 
-    # https://github.com/harry0703/MoneyPrinterTurbo/issues/217
+    # Windows: avoid MoviePy temp audio path lock when writing next to output
     # PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'final-1.mp4.tempTEMP_MPY_wvf_snd.mp3'
     # write into the same directory as the output file
     output_dir = os.path.dirname(output_file)
@@ -435,10 +425,27 @@ def generate_video(
             _clip = _clip.with_position(("center", "center"))
         return _clip
 
-    video_clip = VideoFileClip(video_path).without_audio()
     audio_clip = AudioFileClip(audio_path).with_effects(
         [afx.MultiplyVolume(params.voice_volume)]
     )
+    audio_dur = audio_clip.duration
+
+    if (
+        subtitle_path
+        and os.path.exists(subtitle_path)
+        and params.subtitle_enabled
+    ):
+        subtitle_svc.sync_last_cue_to_audio_duration(subtitle_path, audio_dur)
+
+    video_clip = VideoFileClip(video_path).without_audio()
+    target_dur = min(video_clip.duration, audio_dur)
+    if target_dur + 1e-3 < video_clip.duration:
+        logger.info(
+            f"trimming video {video_clip.duration:.2f}s -> {target_dur:.2f}s to match audio"
+        )
+        video_clip = video_clip.subclipped(0, target_dur)
+    if target_dur + 1e-3 < audio_dur:
+        audio_clip = audio_clip.subclipped(0, target_dur)
 
     def make_textclip(text):
         return TextClip(

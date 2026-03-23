@@ -1,4 +1,6 @@
+import gc
 import json
+import os
 import os.path
 import re
 from timeit import default_timer as timer
@@ -8,6 +10,10 @@ try:
     from faster_whisper import WhisperModel
 except ImportError:
     WhisperModel = None
+try:
+    import whisperx as _whisperx_module
+except ImportError:
+    _whisperx_module = None
 from loguru import logger
 
 from app.config import config
@@ -17,6 +23,186 @@ model_size = config.whisper.get("model_size", "large-v3")
 device = config.whisper.get("device", "cpu")
 compute_type = config.whisper.get("compute_type", "int8")
 model = None
+
+
+def whisperx_available() -> bool:
+    return _whisperx_module is not None
+
+
+def _whisperx_lang_hint(hint: Optional[str]) -> Optional[str]:
+    if not hint or not str(hint).strip():
+        return None
+    s = str(hint).strip().lower().replace("_", "-")
+    if s.startswith("zh"):
+        return "zh"
+    if s.startswith("en"):
+        return "en"
+    if s.startswith("ja"):
+        return "ja"
+    if s.startswith("ko"):
+        return "ko"
+    if len(s) >= 2 and s[:2].isalpha():
+        return s[:2]
+    return None
+
+
+def create_whisperx(
+    audio_file: str,
+    subtitle_file: str,
+    language_hint: Optional[str] = None,
+) -> bool:
+    """
+    Transcribe with WhisperX and run forced alignment. Writes UTF-8 SRT.
+    Returns True on success.
+    """
+    if _whisperx_module is None:
+        logger.warning(
+            "whisperx is not installed. Install with: pip install -r requirements-whisperx.txt"
+        )
+        return False
+    if not audio_file or not os.path.isfile(audio_file):
+        logger.error(f"whisperx: audio file missing: {audio_file}")
+        return False
+    if not subtitle_file:
+        subtitle_file = f"{audio_file}.srt"
+
+    wx = config.whisperx
+    dev = (wx.get("device") or "cpu").strip().lower()
+    if dev not in ("cuda", "cpu"):
+        dev = "cpu"
+    ctype = (wx.get("compute_type") or "int8").strip().lower()
+    model_name = (wx.get("model") or "base").strip()
+    batch_size = int(wx.get("batch_size", 8) or 8)
+
+    cfg_lang = (wx.get("language") or "").strip()
+    language = cfg_lang or _whisperx_lang_hint(language_hint)
+
+    logger.info(
+        f"whisperx: model={model_name}, device={dev}, compute_type={ctype}, language={language or 'auto'}"
+    )
+
+    try:
+        audio = _whisperx_module.load_audio(audio_file)
+        asr_model = _whisperx_module.load_model(
+            model_name, dev, compute_type=ctype
+        )
+        try:
+            transcribe_kw = {"batch_size": batch_size}
+            if language:
+                transcribe_kw["language"] = language
+            result = asr_model.transcribe(audio, **transcribe_kw)
+        finally:
+            del asr_model
+            gc.collect()
+            if dev == "cuda":
+                try:
+                    import torch
+
+                    torch.cuda.empty_cache()
+                except Exception:
+                    pass
+
+        lang_code = language or result.get("language")
+        if not lang_code:
+            logger.error("whisperx: no language from transcript; set [whisperx] language in config")
+            return False
+        lang_code = str(lang_code).lower()
+        if len(lang_code) > 2:
+            lang_code = lang_code[:2]
+
+        align_model, align_metadata = _whisperx_module.load_align_model(
+            language_code=lang_code, device=dev
+        )
+        try:
+            result = _whisperx_module.align(
+                result["segments"],
+                align_model,
+                align_metadata,
+                audio,
+                dev,
+                return_char_alignments=False,
+            )
+        finally:
+            del align_model
+            gc.collect()
+            if dev == "cuda":
+                try:
+                    import torch
+
+                    torch.cuda.empty_cache()
+                except Exception:
+                    pass
+
+        segments = result.get("segments") or []
+        lines = []
+        idx = 1
+        for seg in segments:
+            text = (seg.get("text") or "").strip()
+            if not text:
+                continue
+            start = float(seg["start"])
+            end = float(seg["end"])
+            lines.append(utils.text_to_srt(idx, text, start, end))
+            idx += 1
+
+        with open(subtitle_file, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + ("\n" if lines else ""))
+        logger.info(f"whisperx: wrote {len(lines)} cues to {subtitle_file}")
+        return True
+    except Exception as e:
+        logger.exception(f"whisperx failed: {e}")
+        return False
+
+
+def sync_last_cue_to_audio_duration(
+    subtitle_file: str, audio_duration: float, max_gap: float = 0.35
+) -> bool:
+    """If last SRT end is noticeably before audio end, extend last cue end time."""
+    if not subtitle_file or not os.path.isfile(subtitle_file) or audio_duration <= 0:
+        return False
+
+    def ts_to_sec(ts: str) -> float:
+        ts = ts.strip()
+        hh, mm, ss_ms = ts.split(":")
+        sec, ms = ss_ms.split(",")
+        return int(hh) * 3600 + int(mm) * 60 + int(sec) + int(ms) / 1000.0
+
+    with open(subtitle_file, "r", encoding="utf-8") as f:
+        raw = f.read()
+    blocks = [b.strip() for b in re.split(r"\n\s*\n+", raw.strip()) if b.strip()]
+    if not blocks:
+        return False
+    last_lines = blocks[-1].split("\n")
+    if len(last_lines) < 2:
+        return False
+    time_line = last_lines[1].strip()
+    if "-->" not in time_line:
+        return False
+    a, b = [x.strip() for x in time_line.split("-->", 1)]
+    try:
+        end_sec = ts_to_sec(b)
+        start_sec = ts_to_sec(a)
+    except ValueError:
+        return False
+
+    if audio_duration - end_sec <= max_gap:
+        return False
+
+    new_end = max(end_sec, audio_duration - 0.05)
+    if new_end <= start_sec:
+        new_end = start_sec + 0.2
+    last_lines[1] = (
+        f"{utils.time_convert_seconds_to_hmsm(start_sec)} --> "
+        f"{utils.time_convert_seconds_to_hmsm(new_end)}"
+    )
+    blocks[-1] = "\n".join(last_lines)
+    out = "\n\n".join(blocks) + "\n"
+    with open(subtitle_file, "w", encoding="utf-8") as f:
+        f.write(out)
+    logger.info(
+        f"adjusted last subtitle end to ~{new_end:.2f}s (audio {audio_duration:.2f}s)"
+    )
+    return True
 
 
 def _whisper_device() -> str:
@@ -76,7 +262,7 @@ def create(audio_file, subtitle_file: str = ""):
                 f"********************************************\n"
                 f"this may be caused by network issue. \n"
                 f"please download the model manually and put it in the 'models' folder. \n"
-                f"see [README.md FAQ](https://github.com/harry0703/MoneyPrinterTurbo) for more details.\n"
+                f"see README.md FAQ for more details.\n"
                 f"********************************************\n\n"
             )
             return None

@@ -1,6 +1,6 @@
-# MoneyPrinterTurbo Test Directory
+# MoneyMaker Test Directory
 
-This directory contains unit tests for the **MoneyPrinterTurbo** project.
+This directory contains unit tests for the **MoneyMaker** project.
 
 ## Directory Structure
 

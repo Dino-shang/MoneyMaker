@@ -2,10 +2,8 @@
 <h1 align="center">MoneyMaker 💸</h1>
 
 <br>
-<h3>简体中文 | <a href="README-en.md">English</a></h3>
-<br>
 只需提供一个视频 <b>主题</b> 或 <b>关键词</b> ，就可以全自动生成视频文案、视频素材、视频字幕、视频背景音乐，然后合成一个高清的短视频。
-<br>
+</br>
 
 <h4>Web界面</h4>
 
@@ -28,7 +26,8 @@
 - [x] 支持 **视频片段时长** 设置，方便调节素材切换频率
 - [x] 支持 **中文** 和 **英文** 视频文案
 - [x] 支持 **多种语音** 合成，可 **实时试听** 效果
-- [x] 支持 **字幕生成**，可以调整 `字体`、`位置`、`颜色`、`大小`，同时支持`字幕描边`设置
+- [x] 支持 **字幕生成**（edge / whisper / **whisperx** 强制对齐），可调整 `字体`、`位置`、`颜色`、`大小`、`描边`
+- [x] **视频拼接**优先使用 **FFmpeg** 合并片段，减少多级重编码耗时（见 `[video]` 配置）
 - [x] 支持 **背景音乐**，随机或者指定音乐文件，可设置`背景音乐音量`
 - [x] 视频素材来源 **高清**，而且 **无版权**，也可以使用自己的 **本地素材**
 - [x] 支持 **OpenAI**、**Moonshot**、**Azure**、**gpt4free**、**one-api**、**通义千问**、**Google Gemini**、**Ollama**、**DeepSeek**、 **文心一言**, **Pollinations**、**ModelScope** 等多种模型接入
@@ -73,13 +72,22 @@
 
 #### ① 克隆代码
 
-
+```shell
+git clone https://github.com/Dino-shang/MoneyMaker.git
+cd MoneyMaker
+```
 
 #### ② 修改配置文件（可选，建议启动后也可以在 WebUI 里面配置）
 
 - 将 `config.example.toml` 文件复制一份，命名为 `config.toml`
-- 按照 `config.toml` 文件中的说明，配置好 `pexels_api_keys` 和 `llm_provider`，并根据 llm_provider 对应的服务商，配置相关的
-  API Key
+- 按照 `config.toml` 文件中的说明，配置好 `pexels_api_keys` 和 `llm_provider`，并根据 llm_provider 对应的服务商，配置相关的 API Key
+- **可选**：复制 `.env.example` 为 `.env`，在环境变量中填写密钥（会覆盖 TOML 中的同名配置）；或通过环境变量 `MONEYMAKER_CONFIG` / `CONFIG_PATH` 指定自定义配置文件路径
+- **WhisperX 字幕**（`subtitle_provider = "whisperx"`）：默认使用 CPU，需额外安装 `pip install -r requirements-whisperx.txt`；有 NVIDIA GPU 时可在 `[whisperx]` 中设置 `device = "cuda"`、`compute_type = "float16"` 等，并先安装与驱动匹配的 **CUDA 版 PyTorch**（见 https://pytorch.org ）
+
+
+#### 视频性能（FFmpeg 合并）
+
+素材片段合成阶段优先调用 **FFmpeg**（先尝试无损拼接，失败则单次重编码合并），避免旧版 MoviePy 逐段合并带来的 **O(n²) 级编码**。可在 `config.toml` 的 **`[video]`** 中调整 `ffmpeg_preset`、`ffmpeg_crf`。若合并仍失败，会自动回退到 MoviePy 方式。
 
 ### Docker部署 🐳
 
@@ -93,7 +101,7 @@
 2. https://learn.microsoft.com/zh-cn/windows/wsl/tutorials/wsl-containers
 
 ```shell
-cd MoneyPrinterTurbo
+cd MoneyMaker
 docker-compose up
 ```
 
@@ -107,22 +115,15 @@ docker-compose up
 
 打开浏览器，访问 http://0.0.0.0:8080/docs 或者 http://0.0.0.0:8080/redoc
 
-### 手动部署 📦
-
-> 视频教程
-
-- 完整的使用演示：https://v.douyin.com/iFhnwsKY/
-- 如何在Windows上部署：https://v.douyin.com/iFyjoW3M
-
 #### ① 创建虚拟环境
 
 建议使用 [conda](https://conda.io/projects/conda/en/latest/user-guide/install/index.html) 创建 python 虚拟环境
 
 ```shell
-git clone https://github.com/harry0703/MoneyPrinterTurbo.git
-cd MoneyPrinterTurbo
-conda create -n MoneyPrinterTurbo python=3.11
-conda activate MoneyPrinterTurbo
+git clone https://github.com/Dino-shang/MoneyMaker.git MoneyMaker
+cd MoneyMaker
+conda create -n MoneyMaker python=3.11
+conda activate MoneyMaker
 pip install -r requirements.txt
 ```
 
@@ -149,7 +150,7 @@ pip install -r requirements.txt
 
 #### ③ 启动Web界面 🌐
 
-注意需要到 MoneyPrinterTurbo 项目 `根目录` 下执行以下命令
+请到本项目 **`根目录`** 下执行以下命令
 
 ###### Windows
 
@@ -177,120 +178,29 @@ python main.py
 
 所有支持的声音列表，可以查看：[声音列表](./docs/voice-list.txt)
 
-2024-04-16 v1.1.2 新增了9种Azure的语音合成声音，需要配置API KEY，该声音合成的更加真实。
-
 ## 字幕生成 📜
 
-当前支持2种字幕生成方式：
+当前支持 3 种字幕生成方式：
 
-- **edge**: 生成`速度快`，性能更好，对电脑配置没有要求，但是质量可能不稳定
-- **whisper**: 生成`速度慢`，性能较差，对电脑配置有一定要求，但是`质量更可靠`。
+- **edge**: 生成`速度快`，依赖 TTS 时间轴；质量可能不稳定
+- **whisper**: `faster-whisper` 转写 + 脚本校正；速度较慢，质量较稳
+- **whisperx**: 转写 + **强制对齐**，字幕时间轴更贴声音；默认 CPU，需 `pip install -r requirements-whisperx.txt`，可选 CUDA 加速（见 `[whisperx]`）
 
-可以修改 `config.toml` 配置文件中的 `subtitle_provider` 进行切换
-
-建议使用 `edge` 模式，如果生成的字幕质量不好，再切换到 `whisper` 模式
+可以修改 `config.toml` 中的 `subtitle_provider` 进行切换。自定义音频且无 TTS 时间轴时，会自动用 **whisperx**（若已安装）或 **whisper** 从音频生成字幕。成片阶段会将**视频时长与配音对齐**，并对 SRT **最后一条结束时间**做贴近音频结尾的微调，减轻「声画不同步」观感。
 
 > 注意：
 
-1. whisper 模式下需要到 HuggingFace 下载一个模型文件，大约 3GB 左右，请确保网络通畅
-2. 如果留空，表示不生成字幕。
+1. **whisper** 模式常需从 HuggingFace 下载模型（约 3GB 量级），请保证网络可用或使用下文网盘镜像放到 `models/`。  
+2. **whisperx** 依赖 PyTorch；默认 CPU 即可运行，首次对齐模型会从网络拉取，请保持网络畅通或自行配置 HuggingFace 镜像。  
+3. **`subtitle_provider` 留空**表示不生成字幕。  
+4. 若识别语言与音频不符，可在 `[whisperx]` 中设置 `language`（如 `zh`、`en`）。
 
-> 由于国内无法访问 HuggingFace，可以使用以下方法下载 `whisper-large-v3` 的模型文件
-
-下载地址：
-
-- 百度网盘: https://pan.baidu.com/s/11h3Q6tsDtjQKTjUu3sc5cA?pwd=xjs9
-- 夸克网盘：https://pan.quark.cn/s/3ee3d991d64b
-
-模型下载后解压，整个目录放到 `.\MoneyPrinterTurbo\models` 里面，
-最终的文件路径应该是这样: `.\MoneyPrinterTurbo\models\whisper-large-v3`
-
-```
-MoneyPrinterTurbo  
-  ├─models
-  │   └─whisper-large-v3
-  │          config.json
-  │          model.bin
-  │          preprocessor_config.json
-  │          tokenizer.json
-  │          vocabulary.json
-```
+> 由于国内无法访问 HuggingFace，可以在hfmirror下载 `whisper-large-v3` 的模型文件
 
 ## 背景音乐 🎵
 
 用于视频的背景音乐，位于项目的 `resource/songs` 目录下。
-> 当前项目里面放了一些默认的音乐，来自于 YouTube 视频，如有侵权，请删除。
 
 ## 字幕字体 🅰
 
 用于视频字幕的渲染，位于项目的 `resource/fonts` 目录下，你也可以放进去自己的字体。
-
-## 常见问题 🤔
-
-### ❓RuntimeError: No ffmpeg exe could be found
-
-通常情况下，ffmpeg 会被自动下载，并且会被自动检测到。
-但是如果你的环境有问题，无法自动下载，可能会遇到如下错误：
-
-```
-RuntimeError: No ffmpeg exe could be found.
-Install ffmpeg on your system, or set the IMAGEIO_FFMPEG_EXE environment variable.
-```
-
-此时你可以从 https://www.gyan.dev/ffmpeg/builds/ 下载ffmpeg，解压后，设置 `ffmpeg_path` 为你的实际安装路径即可。
-
-```toml
-[app]
-# 请根据你的实际路径设置，注意 Windows 路径分隔符为 \\
-ffmpeg_path = "C:\\Users\\harry\\Downloads\\ffmpeg.exe"
-```
-
-### ❓ImageMagick的安全策略阻止了与临时文件@/tmp/tmpur5hyyto.txt相关的操作
-
-可以在ImageMagick的配置文件policy.xml中找到这些策略。
-这个文件通常位于 /etc/ImageMagick-`X`/ 或 ImageMagick 安装目录的类似位置。
-修改包含`pattern="@"`的条目，将`rights="none"`更改为`rights="read|write"`以允许对文件的读写操作。
-
-### ❓OSError: [Errno 24] Too many open files
-
-这个问题是由于系统打开文件数限制导致的，可以通过修改系统的文件打开数限制来解决。
-
-查看当前限制
-
-```shell
-ulimit -n
-```
-
-如果过低，可以调高一些，比如
-
-```shell
-ulimit -n 10240
-```
-
-### ❓Whisper 模型下载失败，出现如下错误
-
-LocalEntryNotfoundEror: Cannot find an appropriate cached snapshotfolderfor the specified revision on the local disk and
-outgoing trafic has been disabled.
-To enablerepo look-ups and downloads online, pass 'local files only=False' as input.
-
-或者
-
-An error occured while synchronizing the model Systran/faster-whisper-large-v3 from the Hugging Face Hub:
-An error happened while trying to locate the files on the Hub and we cannot find the appropriate snapshot folder for the
-specified revision on the local disk. Please check your internet connection and try again.
-Trying to load the model directly from the local cache, if it exists.
-
-解决方法：[点击查看如何从网盘手动下载模型](#%E5%AD%97%E5%B9%95%E7%94%9F%E6%88%90-)
-
-## 反馈建议 📢
-
-- 可以提交 [issue](https://github.com/harry0703/MoneyPrinterTurbo/issues)
-  或者 [pull request](https://github.com/harry0703/MoneyPrinterTurbo/pulls)。
-
-## 许可证 📝
-
-点击查看 [`LICENSE`](LICENSE) 文件
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=harry0703/MoneyPrinterTurbo&type=Date)](https://star-history.com/#harry0703/MoneyPrinterTurbo&Date)
